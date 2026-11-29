@@ -247,8 +247,21 @@
  "new_listing_premium": 12.463768115942031,
  "summer_check": {
   "model_median_pct_error": 20.77863286555002,
-  "rule_median_pct_error": 20.1261845952959,
+  "rule_median_pct_error": 20.289017024142453,
   "listings_checked": 715
+ },
+ "summer_method": "rule",
+ "summer_calibration": {
+  "main": {
+   "listings": 750,
+   "model_error": 19.909606859296257,
+   "rule_error": 18.469135063143906
+  },
+  "new_host": {
+   "listings": 750,
+   "model_error": 21.643546677403126,
+   "rule_error": 21.0495309382418
+  }
  },
  "results": {
   "Baseline": {

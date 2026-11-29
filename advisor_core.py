@@ -93,6 +93,16 @@ NICE_NAMES = {
 
 MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "model")
 
+MILES_PER_DEG_LAT = 69.0     # one degree of latitude is about 69 miles
+MILES_PER_DEG_LON = 46.6     # in Seattle one degree of longitude is about 46.6 miles
+SUMMER_MARGIN = 1.0          # the model must beat the simple ratio rule by this many percentage points to be chosen
+UNSUPPORTED_ROOM = "Shared room"   # too few in the data (18 in both seasons) for a price we can stand behind
+VALUE_SHOWN = {"bedrooms", "accommodates", "bathrooms_num"}   # reasons that also show the host's own value
+INVALID_ADDRESS = ("Invalid address, location not in Seattle. Enter a street address in Seattle, WA "
+                   "(for example 1234 Pine St), or leave it empty to use the centre of your area.")
+LOOKUP_DOWN = ("The address lookup is not available right now. Try again in a minute, "
+               "or leave the address empty to use the centre of your area.")
+
 
 # =============================================================================================
 # PART 1. TRAINING (notebook Steps 1 to 9)
@@ -213,6 +223,54 @@ def _scorecard(df, low, typical, high):
     }
 
 
+def _with_season(rows, season, category_values):
+    rows = rows.copy()
+    rows["season"] = pd.Categorical([season] * len(rows), categories=category_values["season"])
+    return rows
+
+
+def _june_errors(rows, kit, matched, ratios, category_values):
+    """Median % error of two ways to predict the June price of September rows that also have a real June price:
+    the model with season = June, and the simple rule (model's September price x real ratio of the room type)."""
+    rows = rows[rows["id"].isin(matched["id"])]
+    real_june = rows[["id"]].merge(matched[["id", "price_june"]], on="id")["price_june"].values
+    _, model_june, _ = _range_from_kit(kit, _with_season(rows, "June", category_values))
+    _, model_sep, _ = _range_from_kit(kit, _with_season(rows, "September", category_values))
+    rule_june = model_sep * rows["room_type"].astype(str).map(ratios.to_dict()).values
+    model_error = float(100 * np.median(np.abs(model_june - real_june) / real_june))
+    rule_error = float(100 * np.median(np.abs(rule_june - real_june) / real_june))
+    return int(len(rows)), model_error, rule_error
+
+
+def choose_summer_method(kits, calib, fit, matched, train_matched, category_values, margin=SUMMER_MARGIN):
+    """Notebook Step 7 and the summer-method choice, using CALIBRATION listings only (never the test set).
+
+    Method "model": the model with season = June, except room types where its June/September ratio is more than
+    0.10 away from the real ratio. Method "rule": the real ratio for every room type. The model is chosen only if it
+    is at least `margin` percentage points better than the rule for BOTH the main and the new-host model."""
+    real_ratio = train_matched.groupby("room_type")["summer_ratio"].median()
+    fit_matched = matched[matched["id"].isin(fit["id"])]
+    real_ratio_fit = fit_matched.groupby("room_type")["summer_ratio"].median()      # ratios the models never saw
+
+    sep_calib = calib[calib["season"] == "September"]
+    _, sep_typ, _ = _range_from_kit(kits["after"], _with_season(sep_calib, "September", category_values))
+    _, jun_typ, _ = _range_from_kit(kits["after"], _with_season(sep_calib, "June", category_values))
+    model_ratio = pd.Series(jun_typ / sep_typ, index=sep_calib["room_type"].astype(str).values).groupby(level=0).median()
+    model_off = {r: round(float(real_ratio[r]), 3) for r in real_ratio.index
+                 if r in model_ratio.index and r in real_ratio_fit.index and abs(model_ratio[r] - real_ratio_fit[r]) > 0.10}
+
+    n_main, main_model, main_rule = _june_errors(sep_calib, kits["after"], matched, real_ratio_fit, category_values)
+    n_new, new_model, new_rule = _june_errors(sep_calib, kits["new_host"], matched, real_ratio_fit, category_values)
+    model_clearly_better = (main_model <= main_rule - margin) and (new_model <= new_rule - margin)
+    if model_clearly_better:
+        method, use_real_ratio = "model", model_off
+    else:
+        method, use_real_ratio = "rule", {r: round(float(v), 3) for r, v in real_ratio.items()}
+    return {"method": method, "use_real_ratio": use_real_ratio, "margin": margin,
+            "calibration": {"main": {"listings": n_main, "model_error": main_model, "rule_error": main_rule},
+                            "new_host": {"listings": n_new, "model_error": new_model, "rule_error": new_rule}}}
+
+
 def train_and_save(june_file, sep_file, out_dir=MODEL_DIR, verbose=True):
     """Runs notebook Steps 1 to 9 and saves everything the app needs to out_dir."""
     from sklearn.model_selection import GroupShuffleSplit
@@ -273,29 +331,17 @@ def train_and_save(june_file, sep_file, out_dir=MODEL_DIR, verbose=True):
     _, new_calib_typical, _ = _range_from_kit(kits["new_host"], new_calib)
     new_listing_premium = float(100 * (np.median(new_calib["price"] / new_calib_typical) - 1))
 
-    # Step 7 + 9: summer method (model with season = June vs simple ratio rule)
-    def with_season(rows, season):
-        rows = rows.copy()
-        rows["season"] = pd.Categorical([season] * len(rows), categories=category_values["season"])
-        return rows
+    # Step 7 + summer method: chosen on CALIBRATION listings only (the test set is never used to choose)
     train_matched = matched[matched["id"].isin(train["id"])]
+    summer = choose_summer_method(kits, calib, fit, matched, train_matched, category_values)
+    use_real_ratio = summer["use_real_ratio"]
+    summer_method = summer["method"]
+
+    # Step 9 (report only): how the two summer methods do on the test hosts
     real_ratio = train_matched.groupby("room_type")["summer_ratio"].median()
     sep_test = test[test["season"] == "September"]
+    n_test_both, model_error, rule_error = _june_errors(sep_test, kits["after"], matched, real_ratio, category_values)
     both = sep_test[sep_test["id"].isin(matched["id"])]
-    real_june = both[["id"]].merge(matched[["id", "price_june"]], on="id")["price_june"].values
-    _, model_june, _ = _range_from_kit(kits["after"], with_season(both, "June"))
-    _, model_sep, _ = _range_from_kit(kits["after"], with_season(both, "September"))
-    rule_june = model_sep * train_matched["summer_ratio"].median()
-    model_error = float(100 * np.median(np.abs(model_june - real_june) / real_june))
-    rule_error = float(100 * np.median(np.abs(rule_june - real_june) / real_june))
-
-    _, sep_typ, _ = _range_from_kit(kits["after"], with_season(sep_test, "September"))
-    _, jun_typ, _ = _range_from_kit(kits["after"], with_season(sep_test, "June"))
-    model_ratio = pd.Series(jun_typ / sep_typ, index=sep_test["room_type"].astype(str).values).groupby(level=0).median()
-    use_real_ratio = {r: float(real_ratio[r]) for r in real_ratio.index
-                      if r in model_ratio.index and abs(model_ratio[r] - real_ratio[r]) > 0.10}
-    if rule_error <= model_error:
-        use_real_ratio = {r: round(float(v), 3) for r, v in real_ratio.items()}
 
     # Step 9: evaluation on the test hosts (reported in the app's "How it works" tab)
     test["low"], test["typical"], test["high"] = _range_from_kit(kits["after"], test)
@@ -327,7 +373,9 @@ def train_and_save(june_file, sep_file, out_dir=MODEL_DIR, verbose=True):
         "use_real_ratio": use_real_ratio,
         "new_listing_premium": new_listing_premium,
         "summer_check": {"model_median_pct_error": model_error, "rule_median_pct_error": rule_error,
-                         "listings_checked": int(len(both))},
+                         "listings_checked": int(len(both))},          # test hosts: reported only, never used to choose
+        "summer_method": summer_method,                                 # "rule" or "model", chosen on calibration listings
+        "summer_calibration": summer["calibration"],
         "results": results,
         "area_scores": area_scores,
         "room_scores": room_scores,
@@ -346,7 +394,11 @@ def train_and_save(june_file, sep_file, out_dir=MODEL_DIR, verbose=True):
     if verbose:
         print("\nTest-host results (compare with notebook Step 9):")
         print(pd.DataFrame(results).round(2).to_string())
-        print(f"\nSummer: model {model_error:.1f}% vs simple ratio rule {rule_error:.1f}% median error")
+        print(f"\nSummer method chosen on calibration listings: {summer_method}")
+        for name, c in summer["calibration"].items():
+            print(f"  {name}: model {c['model_error']:.2f}% vs simple ratio rule {c['rule_error']:.2f}% "
+                  f"median error ({c['listings']} calibration listings)")
+        print(f"Summer on the test hosts (report only): model {model_error:.1f}% vs simple ratio rule {rule_error:.1f}%")
         print("Summer ratios used:", use_real_ratio)
         print(f"Brand-new listings ask about {new_listing_premium:.0f}% more than the typical price")
         print(f"\nSaved the model bundle to {out_dir}")
@@ -377,6 +429,16 @@ class PricingAdvisor:
                 "features": m["features"][version],
             }
         self.sep_listings = pd.read_csv(os.path.join(model_dir, "september_listings.csv"))
+        # A box around all the listings (with a small margin): an address outside it cannot be priced
+        s = self.sep_listings
+        self.bounds = (s["latitude"].min() - 0.02, s["latitude"].max() + 0.02,
+                       s["longitude"].min() - 0.02, s["longitude"].max() + 0.02)
+        self._geolocator = None
+
+    @property
+    def summer_method(self):
+        # "rule" or "model". Older model bundles did not store it: the notebook's rule was used for every room type.
+        return self.meta.get("summer_method", "rule")
 
     # ---- lists for the dropdown menus
     @property
@@ -385,7 +447,29 @@ class PricingAdvisor:
 
     @property
     def room_types(self):
-        return self.category_values["room_type"]
+        # shared rooms are left out: too few in the data for a reliable price
+        return [r for r in self.category_values["room_type"] if r != UNSUPPORTED_ROOM]
+
+    # ---- street address -> map point (OpenStreetMap Nominatim through geopy)
+    def locate_address(self, address):
+        """Returns (latitude, longitude, problem). problem is None for a valid Seattle street address."""
+        from geopy.exc import GeopyError
+        from geopy.geocoders import Nominatim
+        if self._geolocator is None:
+            self._geolocator = Nominatim(user_agent="seattle-airbnb-pricing-advisor-class-project", timeout=10)
+        try:
+            found = self._geolocator.geocode(address, exactly_one=True, addressdetails=True, country_codes="us")
+        except GeopyError:                      # no internet, timeout, service busy: not the host's fault
+            return None, None, LOOKUP_DOWN
+        if found is None:                       # the service does not know this address
+            return None, None, INVALID_ADDRESS
+        parts = found.raw.get("address", {})
+        city = parts.get("city") or parts.get("town") or parts.get("municipality") or parts.get("village")
+        lat_min, lat_max, lon_min, lon_max = self.bounds
+        inside_box = lat_min <= found.latitude <= lat_max and lon_min <= found.longitude <= lon_max
+        if city != "Seattle" or not inside_box or "road" not in parts:   # "road" = a street, not just "Seattle"
+            return None, None, INVALID_ADDRESS
+        return float(found.latitude), float(found.longitude), None
 
     @property
     def property_types(self):
@@ -458,20 +542,55 @@ class PricingAdvisor:
         biggest = effects.abs().sort_values(ascending=False).index[:how_many]
         return [(name, float(100 * (np.exp(effects[name]) - 1))) for name in biggest]
 
-    # ---- 8b. similar listings
-    def similar_listings(self, room_type, guests, latitude, longitude, how_many=5):
+    # ---- 8a (plain words). reasons as sentences with a $ amount
+    def reasons_in_words(self, listing, version, typical_price, how_many=3):
+        """Each effect is measured against a typical Seattle listing (not "what if you changed this one thing")."""
+        kit = self.kits[version]
+        contrib = kit["models"]["typical"].predict(listing[kit["features"]], pred_contrib=True)[0][:-1]
+        effects = pd.Series(contrib, index=kit["features"]).drop(QUOTE_FEATURES + ["season"])
+        sentences = []
+        # latitude and longitude share the label "exact location"; log effects add up, so we combine them
+        grouped = {}
+        for feature, effect in effects.items():
+            grouped.setdefault(NICE_NAMES.get(feature, feature), []).append((feature, effect))
+        combined = pd.Series({name: sum(e for _, e in items) for name, items in grouped.items()})
+        for name in combined.abs().sort_values(ascending=False).index[:how_many]:
+            effect = float(combined[name])
+            percent = 100 * (np.exp(effect) - 1)
+            dollars = typical_price * (1 - np.exp(-effect))        # the same effect in $: typical price minus the price without it
+            amount = 5 * round(abs(dollars) / 5)                   # nearest $5
+            amount_text = f"about ${amount:,.0f} a night" if amount >= 5 else "less than $5 a night"
+            shown = grouped[name][0][0]
+            label = name
+            if len(grouped[name]) == 1 and shown in VALUE_SHOWN:
+                label += f" ({listing[shown].iloc[0]:g})"           # e.g. "bathrooms (1)"
+            verb = "raises" if effect > 0 else "lowers"
+            sentences.append(f"{label[0].upper() + label[1:]} {verb} your price by about {abs(percent):.0f}% "
+                             f"({amount_text}) compared with a typical Seattle listing.")
+        return sentences
+
+    # ---- 8b. similar listings (same bedrooms first, distances in miles)
+    def similar_listings(self, room_type, guests, bedrooms, latitude, longitude, how_many=5):
         s = self.sep_listings
         pool = s[(s["room_type"] == room_type) & (s["accommodates"].between(guests - 1, guests + 1))].copy()
-        pool["km_away"] = np.sqrt(((pool["latitude"] - latitude) * 111) ** 2 + ((pool["longitude"] - longitude) * 75) ** 2)
-        for radius in [1.5, 3.0]:
-            nearby = pool[pool["km_away"] <= radius]
+        pool["miles_away"] = np.sqrt(((pool["latitude"] - latitude) * MILES_PER_DEG_LAT) ** 2 +
+                                     ((pool["longitude"] - longitude) * MILES_PER_DEG_LON) ** 2)
+        nearby, radius, bedroom_gap = pool.iloc[0:0], 2.0, 1
+        for bedroom_gap in [0, 1]:                      # first the SAME number of bedrooms; if too few, allow +/- 1
+            same_size = pool[(pool["bedrooms"] - bedrooms).abs() <= bedroom_gap]
+            for radius in [1.0, 2.0]:                   # first look within 1 mile; if fewer than 5 found, try 2 miles
+                nearby = same_size[same_size["miles_away"] <= radius]
+                if len(nearby) >= how_many:
+                    break
             if len(nearby) >= how_many:
                 break
-        return nearby.sort_values("km_away").head(how_many), radius
+        return nearby.sort_values("miles_away").head(how_many), radius, bedroom_gap
 
     # ---- 10d. the full answer
     def suggest_price(self, area, room_type, guests, bedrooms, bathrooms, your_price=None, season="September",
                       latitude=None, longitude=None, **kwargs):
+        if room_type == UNSUPPORTED_ROOM:
+            raise ValueError("Shared rooms are not supported: there are too few in the data for a reliable price.")
         if latitude is None or longitude is None:
             latitude, longitude = self.area_centre[area]
         listing = self.make_listing(area, room_type, guests, bedrooms, bathrooms,
@@ -491,7 +610,7 @@ class PricingAdvisor:
             else:
                 verdict = ("reasonable", 0.0)
 
-        similar, radius = self.similar_listings(room_type, guests, latitude, longitude)
+        similar, radius, bedroom_gap = self.similar_listings(room_type, guests, bedrooms, latitude, longitude)
         return {
             "ranges": ranges,
             "verdict": verdict,
@@ -499,8 +618,9 @@ class PricingAdvisor:
             "your_price": your_price,
             "is_new_host": is_new_host,
             "version": version,
-            "reasons": self.top_reasons(listing, version),
+            "reasons": self.reasons_in_words(listing, version, ranges["September"][1]),
             "similar": similar,
-            "search_radius_km": radius,
+            "search_radius_miles": radius,
+            "bedroom_gap": bedroom_gap,
             "latitude": latitude, "longitude": longitude,
         }

@@ -1,4 +1,5 @@
 streamlit>=1.50
+geopy>=2.4
 lightgbm>=4.0
 pandas>=2.0
 numpy>=1.26

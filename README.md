@@ -30,7 +30,7 @@ This follows Step 10 of the project plan. All the modelling code comes from `sea
    !python train.py --june june_listings.csv --sep sep_listings.csv
    !zip -r model.zip model
    ```
-3. Check that the printed test results match the notebook's Step 9 (about **$82 MAE**, **78% coverage**, **$190 median width** for the main model; summer ratios about 1.22 / 1.16 / 1.04; new listings ask about 12% more).
+3. Check that the printed test results match the notebook's Step 9 (about **$82 MAE**, **78% coverage**, **$190 median width** for the main model; new listings ask about 12% more). The summer method (simple ratio rule or model) is now chosen on **calibration** listings, not the test set; the printout shows both calibration errors and the method chosen. If the rule is chosen, the ratios are about 1.22 / 1.16 / 1.04.
 4. Download `model.zip` and unzip it next to `app.py`.
 
 **Or on a laptop:** `pip install -r requirements.txt`, then the same `python train.py ...` command.
@@ -56,7 +56,11 @@ streamlit run app.py
 1. **New host, no price:** Capitol Hill, Entire home/apt, 4 guests, 2 bedrooms, 1 bathroom, Entire rental unit, washer + dryer + workspace. The notebook gives **$165–$330, typical $220** (summer $200–$405).
 2. **Price check:** same home at **$550** → *Too high*.
 3. **Existing host:** Ballard, Private room, 2 guests, 1 bedroom, shared bath, rating 4.9, 80 reviews, Superhost, 250 booked nights → $60 is *Too low*.
-4. **Limitation:** switch the area to **Northgate** or the room type to **Shared room** to show the warning notes.
+4. **Limitations:** switch the area to **Northgate** to show the warning note. Shared rooms are not offered (too few in the data). Try an address outside Seattle (for example in Bellevue) to show the "Invalid address, location not in Seattle" message.
+
+## Address lookup
+
+The page takes a street address instead of latitude and longitude. It looks the address up with OpenStreetMap (Nominatim, through `geopy`) and accepts it only if it is a street address in Seattle. Unknown or non-Seattle addresses show "Invalid address, location not in Seattle". If the lookup service is down, the page says so instead. The service is free and rate-limited, which is fine for a class demo; for heavier use, switch to a paid geocoder. Addresses are not stored.
 
 ## Differences from the notebook
 

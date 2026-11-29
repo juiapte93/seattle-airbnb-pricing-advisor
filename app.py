@@ -10,7 +10,8 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from advisor_core import AMENITIES, KEYWORDS, MODEL_DIR, PricingAdvisor, train_and_save
+from advisor_core import (AMENITIES, KEYWORDS, LOOKUP_DOWN, MILES_PER_DEG_LAT, MILES_PER_DEG_LON, MODEL_DIR,
+                          PricingAdvisor, train_and_save)
 
 st.set_page_config(page_title="Seattle Airbnb Pricing Advisor", page_icon="🏠", layout="wide")
 
@@ -57,6 +58,15 @@ def money(x):
     return f"${x:,.0f}"
 
 
+@st.cache_data(ttl=86400, show_spinner="Looking up the address...")
+def lookup_address(address):
+    # Successful lookups and "invalid address" answers are cached. A lookup that is down is not (it raises).
+    lat, lon, problem = advisor.locate_address(address)
+    if problem == LOOKUP_DOWN:
+        raise RuntimeError(problem)
+    return lat, lon, problem
+
+
 # ---------------------------------------------------------------------------------------------
 # Sidebar: the host's inputs (Plan Section 1)
 # ---------------------------------------------------------------------------------------------
@@ -64,7 +74,11 @@ with st.sidebar:
     st.header("Your listing")
     area = st.selectbox("Area", advisor.areas, index=advisor.areas.index("Capitol Hill")
                         if "Capitol Hill" in advisor.areas else 0)
-    room_type = st.selectbox("Room type", advisor.room_types)
+    address = st.text_input("Street address (optional)", placeholder="e.g. 1234 Pine St, Seattle, WA",
+                            help="Leave empty to use the centre of your area. The address is only used to find "
+                                 "the location on the map; it is not stored.")
+    room_type = st.selectbox("Room type", advisor.room_types,
+                             help="Shared rooms are not supported: there are too few in the data for a reliable price.")
     c1, c2 = st.columns(2)
     guests = c1.number_input("Guests", min_value=1, max_value=16, value=4, step=1)
     bedrooms = c2.number_input("Bedrooms", min_value=0, max_value=10, value=2, step=1,
@@ -81,28 +95,38 @@ with st.sidebar:
         amenities = st.multiselect("Key amenities", list(AMENITIES), format_func=AMENITY_LABELS.get)
         description_words = st.multiselect("Words your title or description uses", list(KEYWORDS),
                                            format_func=WORD_LABELS.get)
-        exact = st.checkbox("I want to enter my exact location",
-                            help="Without it, the centre of your area is used.")
-        latitude = longitude = None
-        if exact:
-            centre_lat, centre_lon = advisor.area_centre[area]
-            latitude = st.number_input("Latitude", value=float(round(centre_lat, 4)), format="%.4f", step=0.001)
-            longitude = st.number_input("Longitude", value=float(round(centre_lon, 4)), format="%.4f", step=0.001)
 
     st.header("Hosting history")
     rented = st.radio("Has this home been rented on Airbnb before?", ["No, it's new", "Yes"], horizontal=True)
     history = dict(rating=None, number_of_reviews=0, superhost=False, years_as_host=0,
                    booked_nights_last_year=0, reviews_last_12_months=0,
                    open_nights_next_30=None, open_nights_next_365=None)
+    missing = []          # names of history boxes the host has not filled in yet
     if rented == "Yes":
+        st.caption("Please fill in every box below. Your price is based on these numbers.")
         no_reviews = st.checkbox("No reviews yet")
         if not no_reviews:
-            history["rating"] = st.slider("Overall rating", 0.0, 5.0, 4.8, 0.01)
-            history["number_of_reviews"] = st.number_input("Number of reviews", 0, 5000, 25)
+            rating = st.number_input("Overall rating (0 to 5)", 0.0, 5.0, value=None, step=0.01,
+                                     placeholder="e.g. 4.85")
+            reviews = st.number_input("Number of reviews", 0, 5000, value=None, step=1, placeholder="e.g. 25")
+            if rating is None:
+                missing.append("overall rating")
+            if reviews is None:
+                missing.append("number of reviews")
+            history["rating"], history["number_of_reviews"] = rating, reviews
         history["superhost"] = st.checkbox("I'm a Superhost")
-        history["years_as_host"] = st.number_input("Years as a host", 0.0, 20.0, 1.0, 0.5)
-        history["booked_nights_last_year"] = st.number_input("Nights booked in the last 12 months", 0, 365, 120)
-        history["reviews_last_12_months"] = st.number_input("Reviews in the last 12 months", 0, 1000, 10)
+        years = st.number_input("Years as a host", 0.0, 20.0, value=None, step=0.5, placeholder="e.g. 2")
+        nights = st.number_input("Nights booked in the last 12 months", 0, 365, value=None, step=1,
+                                 placeholder="0 to 365")
+        reviews_12m = st.number_input("Reviews in the last 12 months", 0, 1000, value=None, step=1,
+                                      placeholder="e.g. 10")
+        for label, value in [("years as a host", years), ("nights booked in the last 12 months", nights),
+                             ("reviews in the last 12 months", reviews_12m)]:
+            if value is None:
+                missing.append(label)
+        history["years_as_host"] = years if years is not None else 0
+        history["booked_nights_last_year"] = nights if nights is not None else 0
+        history["reviews_last_12_months"] = reviews_12m if reviews_12m is not None else 0
         if not st.checkbox("I don't know my open nights", value=True):
             history["open_nights_next_30"] = st.number_input("Open nights in the next 30 days", 0, 30, 10)
             history["open_nights_next_365"] = st.number_input("Open nights in the next 365 days", 0, 365, 200)
@@ -113,6 +137,33 @@ with st.sidebar:
     if check_price:
         your_price = float(st.number_input("Nightly price ($)", min_value=1, max_value=20000, value=250, step=5))
         season = st.radio("This price is for", ["September", "June"], format_func=SEASON_LABEL.get)
+
+# ---------------------------------------------------------------------------------------------
+# Check the inputs, find the location
+# ---------------------------------------------------------------------------------------------
+st.title("🏠 Seattle Airbnb Pricing Advisor")
+if missing:
+    st.info("Fill in the hosting history boxes on the left to see your price: "
+            + ", ".join(missing) + ". If this home has never been rented, choose \"No, it's new\".")
+    st.stop()
+
+use_address = bool(address.strip())
+latitude = longitude = None
+if use_address:
+    try:
+        latitude, longitude, address_problem = lookup_address(address.strip())
+    except RuntimeError as lookup_error:           # the address service is down: say so, do not call it invalid
+        st.error(str(lookup_error))
+        st.stop()
+    if address_problem:                            # not a valid Seattle address
+        st.error(address_problem)
+        st.stop()
+    centre_lat, centre_lon = advisor.area_centre[area]
+    miles_from_centre = ((((latitude - centre_lat) * MILES_PER_DEG_LAT) ** 2 +
+                          ((longitude - centre_lon) * MILES_PER_DEG_LON) ** 2)) ** 0.5
+    if miles_from_centre > 3:                      # a warning only: the host may have picked the wrong area
+        st.warning(f"This address is {miles_from_centre:.1f} miles from the centre of {area}. "
+                   "Check that the area is right.")
 
 # ---------------------------------------------------------------------------------------------
 # Prediction
@@ -128,7 +179,6 @@ ranges = result["ranges"]
 # ---------------------------------------------------------------------------------------------
 # Main page
 # ---------------------------------------------------------------------------------------------
-st.title("🏠 Seattle Airbnb Pricing Advisor")
 st.caption("A nightly price range for your Seattle listing, based on similar homes. "
            "Enter your listing on the left.")
 
@@ -177,9 +227,6 @@ with tab_result:
     if area in weak_areas:
         st.warning(f"⚠️ The range is less certain in {area}: fewer real prices fell inside it when we tested the "
                    "model. Compare with the similar listings below.")
-    if room_type == "Shared room":
-        st.warning("⚠️ Shared rooms are rare in Seattle (only a few dozen listings), so treat this as a rough "
-                   "estimate.")
 
     # ---- 3. Range chart
     st.subheader("Your range")
@@ -215,35 +262,36 @@ with tab_result:
     st.caption("Bar = range that holds about 8 in 10 similar listings · dot = typical price"
                + (" · orange line = your price" if your_price is not None else ""))
 
-    # ---- 4. Top 3 reasons
-    st.subheader("Top 3 reasons behind the typical price")
-    reason_cols = st.columns(3)
-    for col, (name, pct) in zip(reason_cols, result["reasons"]):
-        arrow = "▲" if pct >= 0 else "▼"
-        col.metric(label=name.capitalize(), value=f"{arrow} {pct:+.0f}%",
-                   help="How much this detail moves the typical price, compared with an average Seattle listing.")
-    st.caption("From the model's feature contributions (SHAP values), shown as a % change in price.")
+    # ---- 4. Top 3 reasons, in plain words
+    st.subheader("What affects your price the most")
+    for sentence in result["reasons"]:
+        st.markdown("- " + sentence)
+    st.caption("Each effect is measured against a typical Seattle listing, not against a change to your own listing.")
 
-    # ---- 5. Similar listings
+    # ---- 5. Similar listings (same bedrooms first, price next to the name, distances in miles)
     similar = result["similar"]
     st.subheader("5 similar listings nearby (September prices)")
     if similar.empty:
-        st.write("No listings of this room type and size were found within 3 km.")
+        st.write("No listings of this room type and size were found within 2 miles.")
     else:
-        st.caption(f"Same room type, {guests - 1}–{guests + 1} guests, within {result['search_radius_km']:g} km "
-                   f"of {'your location' if exact else 'the centre of ' + area}.")
+        bedroom_text = (f"{int(bedrooms)} bedroom{'s' if int(bedrooms) != 1 else ''}" if result["bedroom_gap"] == 0
+                        else f"{int(bedrooms)} bedrooms (±1 where there were too few)")
+        st.caption(f"Same room type, {guests - 1}–{guests + 1} guests, {bedroom_text}, within "
+                   f"{result['search_radius_miles']:g} mile{'s' if result['search_radius_miles'] != 1 else ''} "
+                   f"of {'your address' if use_address else 'the centre of ' + area}.")
         show = pd.DataFrame({
             "Listing": similar["name"] if "name" in similar else similar["id"],
+            "Price / night": similar["price"],
             "Area": similar["area"],
             "Guests": similar["accommodates"].astype(int),
             "Bedrooms": similar["bedrooms"],
             "Bathrooms": similar["bathrooms_text"],
             "Rating": similar["review_scores_rating"],
-            "Price / night": similar["price"],
-            "Distance (km)": similar["km_away"],
+            "Distance (miles)": similar["miles_away"],
         })
-        column_config = {"Price / night": st.column_config.NumberColumn(format="$%.0f"),
-                         "Distance (km)": st.column_config.NumberColumn(format="%.1f"),
+        column_config = {"Listing": st.column_config.TextColumn(width="large"),
+                         "Price / night": st.column_config.NumberColumn(format="$%.0f"),
+                         "Distance (miles)": st.column_config.NumberColumn(format="%.1f"),
                          "Rating": st.column_config.NumberColumn(format="%.2f"),
                          "Bedrooms": st.column_config.NumberColumn(format="%.0f")}
         if "listing_url" in similar:
@@ -277,8 +325,12 @@ with tab_method:
         "inside it.\n"
         "- **New hosts:** a second model uses only what a never-rented host knows (38 inputs). It is picked "
         "automatically when there are no reviews and no bookings.\n"
-        "- **Summer:** regular range × the June/September ratio of the same listings, by room type "
-        "(" + ", ".join(f"{k} ×{v:.2f}" for k, v in advisor.use_real_ratio.items()) + ").\n"
+        + ("- **Summer:** regular range × the June/September ratio of the same listings, by room type ("
+           + ", ".join(f"{k} ×{v:.2f}" for k, v in advisor.use_real_ratio.items()) + ").\n"
+           if advisor.summer_method == "rule" else
+           "- **Summer:** the model with the season set to June (ratio by room type only where the model disagrees "
+           "with the data).\n")
+        + "- **Summer method:** chosen on calibration listings, never on the test set.\n"
         "- **Testing:** 20% of hosts were held out and never used for training or tuning.")
 
     st.markdown("**Results on test hosts the model never saw**")
@@ -290,15 +342,17 @@ with tab_method:
                                    "Typical price error (MAE)": "${:,.0f}", "Median % error": "{:.0f}%",
                                    "Test rows": "{:,.0f}"}), width="stretch")
     summer = meta["summer_check"]
-    st.caption(f"Summer check on {summer['listings_checked']} test listings in both snapshots: ratio rule "
-               f"{summer['rule_median_pct_error']:.1f}% vs model {summer['model_median_pct_error']:.1f}% median "
-               "error, so the tool uses the ratio rule.")
+    method_text = "the ratio rule" if advisor.summer_method == "rule" else "the model"
+    st.caption(f"Summer check on {summer['listings_checked']} test listings in both snapshots (reported only; the method "
+               f"was chosen on separate calibration listings): ratio rule {summer['rule_median_pct_error']:.1f}% vs "
+               f"model {summer['model_median_pct_error']:.1f}% median error. The tool uses {method_text}.")
 
     st.markdown("**Known limits**")
     st.markdown(
         "- Prices are **listed** prices for one quoted stay, not prices guests paid.\n"
         f"- The range is less certain in {', '.join(weak_areas)}.\n"
         "- Brand-new listings ask more than similar established ones and vary widely, so new hosts get a tip "
-        "not to start above the typical price.\n"
-        "- Shared rooms are too few for reliable results.\n"
+        "not to start above the typical price. On real brand-new listings the error is about $150 (vs $82 overall) "
+        "and the ranges cover about two thirds of prices, below the 80% target.\n"
+        "- Shared rooms are not priced: there are too few in the data for a reliable result.\n"
         "- Only June and September 2026 are covered: no winter, holidays or big events.")
