@@ -1,0 +1,426 @@
+{
+ "category_values": {
+  "season": [
+   "June",
+   "September"
+  ],
+  "area": [
+   "Ballard",
+   "Beacon Hill",
+   "Capitol Hill",
+   "Cascade",
+   "Central Area",
+   "Delridge",
+   "Downtown",
+   "Interbay",
+   "Lake City",
+   "Magnolia",
+   "Northgate",
+   "Other neighborhoods",
+   "Queen Anne",
+   "Rainier Valley",
+   "Seward Park",
+   "University District",
+   "West Seattle"
+  ],
+  "room_type": [
+   "Entire home/apt",
+   "Private room",
+   "Shared room"
+  ],
+  "property_group": [
+   "Entire condo",
+   "Entire guest suite",
+   "Entire guesthouse",
+   "Entire home",
+   "Entire loft",
+   "Entire rental unit",
+   "Entire townhouse",
+   "Other",
+   "Private room in home",
+   "Private room in rental unit",
+   "Private room in townhouse"
+  ],
+  "license_group": [
+   "exempt",
+   "licensed",
+   "missing"
+  ]
+ },
+ "top_types": [
+  "Entire home",
+  "Entire rental unit",
+  "Entire townhouse",
+  "Entire condo",
+  "Entire guest suite",
+  "Private room in home",
+  "Entire guesthouse",
+  "Private room in townhouse",
+  "Private room in rental unit",
+  "Entire loft"
+ ],
+ "area_centre": {
+  "Ballard": [
+   47.67633158541719,
+   -122.37805
+  ],
+  "Beacon Hill": [
+   47.57596389528727,
+   -122.30945
+  ],
+  "Capitol Hill": [
+   47.62353,
+   -122.31494
+  ],
+  "Cascade": [
+   47.63743,
+   -122.32887
+  ],
+  "Central Area": [
+   47.60703,
+   -122.30350021704913
+  ],
+  "Delridge": [
+   47.53871615,
+   -122.36068415
+  ],
+  "Downtown": [
+   47.613514,
+   -122.34411902662772
+  ],
+  "Interbay": [
+   47.6374023,
+   -122.376875
+  ],
+  "Lake City": [
+   47.71373165513292,
+   -122.29489
+  ],
+  "Magnolia": [
+   47.64894,
+   -122.3946003
+  ],
+  "Northgate": [
+   47.70965370633883,
+   -122.32997
+  ],
+  "Other neighborhoods": [
+   47.671105,
+   -122.33925500000001
+  ],
+  "Queen Anne": [
+   47.635605,
+   -122.35962695
+  ],
+  "Rainier Valley": [
+   47.55227,
+   -122.28064
+  ],
+  "Seward Park": [
+   47.5547101,
+   -122.26871730926209
+  ],
+  "University District": [
+   47.665119446131285,
+   -122.313985
+  ],
+  "West Seattle": [
+   47.56682,
+   -122.38867193869248
+  ]
+ },
+ "median_amenity_count": 48.0,
+ "availability_30_median": 14.0,
+ "availability_365_median": 225.0,
+ "widen": {
+  "after": {
+   "Entire home/apt": 0.06482058996440594,
+   "Private room": 0.09967156842892076,
+   "Shared room": 0.0696080895583085
+  },
+  "new_host": {
+   "Entire home/apt": 0.08023096835289742,
+   "Private room": 0.12157560713079783,
+   "Shared room": 0.08416111381063851
+  }
+ },
+ "features": {
+  "after": [
+   "season",
+   "area",
+   "room_type",
+   "property_group",
+   "license_group",
+   "latitude",
+   "longitude",
+   "km_to_downtown",
+   "accommodates",
+   "bedrooms",
+   "beds",
+   "bathrooms_num",
+   "shared_bath",
+   "amenity_count",
+   "has_free_parking",
+   "has_washer",
+   "has_dryer",
+   "has_ac",
+   "has_dishwasher",
+   "has_bathtub",
+   "has_private_entrance",
+   "has_workspace",
+   "has_hot_tub",
+   "has_pool",
+   "review_scores_rating",
+   "review_scores_cleanliness",
+   "review_scores_location",
+   "review_scores_value",
+   "number_of_reviews",
+   "has_ratings",
+   "is_superhost",
+   "years_as_host",
+   "host_listings",
+   "minimum_nights",
+   "checkin_weekday",
+   "lead_days",
+   "nights_quoted",
+   "kw_view",
+   "kw_luxury",
+   "kw_renovated",
+   "kw_water",
+   "kw_modern",
+   "kw_cozy",
+   "kw_basement",
+   "kw_studio",
+   "kw_family",
+   "kw_parking",
+   "estimated_occupancy_l365d",
+   "number_of_reviews_ltm",
+   "availability_30",
+   "availability_365"
+  ],
+  "new_host": [
+   "season",
+   "area",
+   "room_type",
+   "property_group",
+   "license_group",
+   "latitude",
+   "longitude",
+   "km_to_downtown",
+   "accommodates",
+   "bedrooms",
+   "beds",
+   "bathrooms_num",
+   "shared_bath",
+   "amenity_count",
+   "has_free_parking",
+   "has_washer",
+   "has_dryer",
+   "has_ac",
+   "has_dishwasher",
+   "has_bathtub",
+   "has_private_entrance",
+   "has_workspace",
+   "has_hot_tub",
+   "has_pool",
+   "minimum_nights",
+   "checkin_weekday",
+   "lead_days",
+   "nights_quoted",
+   "kw_view",
+   "kw_luxury",
+   "kw_renovated",
+   "kw_water",
+   "kw_modern",
+   "kw_cozy",
+   "kw_basement",
+   "kw_studio",
+   "kw_family",
+   "kw_parking"
+  ]
+ },
+ "use_real_ratio": {
+  "Entire home/apt": 1.216,
+  "Private room": 1.158,
+  "Shared room": 1.04
+ },
+ "new_listing_premium": 12.463768115942031,
+ "summer_check": {
+  "model_median_pct_error": 20.77863286555002,
+  "rule_median_pct_error": 20.1261845952959,
+  "listings_checked": 715
+ },
+ "results": {
+  "Baseline": {
+   "rows": 1764,
+   "coverage": 0.7369614512471655,
+   "median width ($)": 235.0855,
+   "MAE ($)": 100.62531179138321,
+   "median % error": 22.323874198565957
+  },
+  "Main model": {
+   "rows": 1764,
+   "coverage": 0.778344671201814,
+   "median width ($)": 190.0,
+   "MAE ($)": 82.11366780045353,
+   "median % error": 17.977035490605427
+  },
+  "New-host model (all test hosts as new hosts)": {
+   "rows": 1764,
+   "coverage": 0.7970521541950113,
+   "median width ($)": 225.0,
+   "MAE ($)": 86.82908730158731,
+   "median % error": 19.583363357925784
+  }
+ },
+ "area_scores": {
+  "Ballard": {
+   "rows": 143,
+   "coverage": 0.7132867132867133,
+   "median width ($)": 195.0,
+   "MAE ($)": 83.42104895104895,
+   "median % error": 21.311475409836063
+  },
+  "Beacon Hill": {
+   "rows": 66,
+   "coverage": 0.7121212121212122,
+   "median width ($)": 187.5,
+   "MAE ($)": 103.3439393939394,
+   "median % error": 19.175734584539615
+  },
+  "Capitol Hill": {
+   "rows": 116,
+   "coverage": 0.7586206896551724,
+   "median width ($)": 200.0,
+   "MAE ($)": 95.65327586206895,
+   "median % error": 14.673480661063998
+  },
+  "Cascade": {
+   "rows": 26,
+   "coverage": 0.7307692307692307,
+   "median width ($)": 237.5,
+   "MAE ($)": 91.62346153846154,
+   "median % error": 21.62590579710145
+  },
+  "Central Area": {
+   "rows": 118,
+   "coverage": 0.7288135593220338,
+   "median width ($)": 222.5,
+   "MAE ($)": 115.46550847457627,
+   "median % error": 24.084786078108852
+  },
+  "Delridge": {
+   "rows": 63,
+   "coverage": 0.8888888888888888,
+   "median width ($)": 145.0,
+   "MAE ($)": 42.904126984126975,
+   "median % error": 11.329021489672439
+  },
+  "Downtown": {
+   "rows": 206,
+   "coverage": 0.8398058252427184,
+   "median width ($)": 210.0,
+   "MAE ($)": 66.82679611650485,
+   "median % error": 15.211388306989146
+  },
+  "Interbay": {
+   "rows": 4,
+   "coverage": 1.0,
+   "median width ($)": 265.0,
+   "MAE ($)": 70.01,
+   "median % error": 16.525671208492493
+  },
+  "Lake City": {
+   "rows": 39,
+   "coverage": 0.717948717948718,
+   "median width ($)": 205.0,
+   "MAE ($)": 72.62128205128205,
+   "median % error": 19.74538350034664
+  },
+  "Magnolia": {
+   "rows": 34,
+   "coverage": 0.9411764705882353,
+   "median width ($)": 162.5,
+   "MAE ($)": 62.71529411764706,
+   "median % error": 15.603058199407084
+  },
+  "Northgate": {
+   "rows": 77,
+   "coverage": 0.6493506493506493,
+   "median width ($)": 165.0,
+   "MAE ($)": 113.3616883116883,
+   "median % error": 28.673323823109843
+  },
+  "Other neighborhoods": {
+   "rows": 425,
+   "coverage": 0.8211764705882353,
+   "median width ($)": 175.0,
+   "MAE ($)": 63.78825882352942,
+   "median % error": 15.840815874071607
+  },
+  "Queen Anne": {
+   "rows": 127,
+   "coverage": 0.7401574803149606,
+   "median width ($)": 295.0,
+   "MAE ($)": 121.87929133858268,
+   "median % error": 21.019108280254777
+  },
+  "Rainier Valley": {
+   "rows": 108,
+   "coverage": 0.8425925925925926,
+   "median width ($)": 172.5,
+   "MAE ($)": 72.32222222222222,
+   "median % error": 18.70683228868739
+  },
+  "Seward Park": {
+   "rows": 16,
+   "coverage": 0.625,
+   "median width ($)": 195.0,
+   "MAE ($)": 79.20625,
+   "median % error": 20.155228406226108
+  },
+  "University District": {
+   "rows": 51,
+   "coverage": 0.6274509803921569,
+   "median width ($)": 140.0,
+   "MAE ($)": 108.19725490196079,
+   "median % error": 21.397379912663755
+  },
+  "West Seattle": {
+   "rows": 145,
+   "coverage": 0.7724137931034483,
+   "median width ($)": 195.0,
+   "MAE ($)": 78.4008275862069,
+   "median % error": 17.3837082332387
+  }
+ },
+ "room_scores": {
+  "Entire home/apt": {
+   "rows": 1492,
+   "coverage": 0.7794906166219839,
+   "median width ($)": 200.0,
+   "MAE ($)": 84.92853887399464,
+   "median % error": 17.423436762364933
+  },
+  "Private room": {
+   "rows": 264,
+   "coverage": 0.7916666666666666,
+   "median width ($)": 145.0,
+   "MAE ($)": 65.89814393939395,
+   "median % error": 21.163198662488313
+  },
+  "Shared room": {
+   "rows": 8,
+   "coverage": 0.125,
+   "median width ($)": 175.0,
+   "MAE ($)": 92.2525,
+   "median % error": 106.35232324527655
+  }
+ },
+ "matched_listings": 4237,
+ "rows": {
+  "fit": 6548,
+  "calib": 1650,
+  "test": 1764
+ }
+}
