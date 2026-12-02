@@ -100,6 +100,8 @@ UNSUPPORTED_ROOM = "Shared room"   # too few in the data (18 in both seasons) fo
 VALUE_SHOWN = {"bedrooms", "accommodates", "bathrooms_num"}   # reasons that also show the host's own value
 INVALID_ADDRESS = ("Invalid address, location not in Seattle. Enter a street address in Seattle, WA "
                    "(for example 1234 Pine St), or leave it empty to use the centre of your area.")
+OUTSIDE_SEATTLE = ("This address is in {city}, outside Seattle. The advisor only prices homes in Seattle, WA. "
+                   "Enter a Seattle street address, or leave it empty to use the centre of your area.")
 LOOKUP_DOWN = ("The address lookup is not available right now. Try again in a minute, "
                "or leave the address empty to use the centre of your area.")
 
@@ -450,26 +452,64 @@ class PricingAdvisor:
         # shared rooms are left out: too few in the data for a reliable price
         return [r for r in self.category_values["room_type"] if r != UNSUPPORTED_ROOM]
 
-    # ---- street address -> map point (OpenStreetMap Nominatim through geopy)
-    def locate_address(self, address):
-        """Returns (latitude, longitude, problem). problem is None for a valid Seattle street address."""
+    # ---- street address -> map point
+    # Tries OpenStreetMap (Nominatim) first. If it is down, refuses the request (common on Streamlit Cloud, where
+    # many apps share the same servers) or does not know the address, it tries the free US Census geocoder.
+    def _nominatim(self, address):
+        """Returns (lat, lon, city, is_street); (None, None, None, False) if not found; None if the service is down."""
         from geopy.exc import GeopyError
         from geopy.geocoders import Nominatim
         if self._geolocator is None:
-            self._geolocator = Nominatim(user_agent="seattle-airbnb-pricing-advisor-class-project", timeout=10)
+            self._geolocator = Nominatim(user_agent="uw-msba-seattle-airbnb-pricing-advisor", timeout=10)
         try:
             found = self._geolocator.geocode(address, exactly_one=True, addressdetails=True, country_codes="us")
-        except GeopyError:                      # no internet, timeout, service busy: not the host's fault
-            return None, None, LOOKUP_DOWN
-        if found is None:                       # the service does not know this address
-            return None, None, INVALID_ADDRESS
+        except GeopyError:
+            return None
+        if found is None:
+            return None, None, None, False
         parts = found.raw.get("address", {})
         city = parts.get("city") or parts.get("town") or parts.get("municipality") or parts.get("village")
+        return float(found.latitude), float(found.longitude), city, "road" in parts
+
+    def _census(self, address):
+        """Same answer as _nominatim, from the US Census geocoder (free, no key, US street addresses only)."""
+        import requests
+        try:
+            reply = requests.get("https://geocoding.geo.census.gov/geocoder/locations/onelineaddress",
+                                 params={"address": address, "benchmark": "Public_AR_Current", "format": "json"},
+                                 timeout=10)
+            reply.raise_for_status()
+            matches = reply.json()["result"]["addressMatches"]
+        except (requests.RequestException, ValueError, KeyError):
+            return None
+        if not matches:
+            return None, None, None, False
+        match = matches[0]
+        parts = match.get("addressComponents", {})
+        return (float(match["coordinates"]["y"]), float(match["coordinates"]["x"]),
+                parts.get("city"), bool(parts.get("streetName")))
+
+    def locate_address(self, address):
+        """Returns (latitude, longitude, problem). problem is None for a valid Seattle street address."""
+        osm = self._nominatim(address)
+        if osm is not None and osm[0] is not None:
+            found = osm
+        else:
+            census = self._census(address)
+            if census is not None and census[0] is not None:
+                found = census
+            elif osm is None and census is None:      # both services are down: not the host's fault
+                return None, None, LOOKUP_DOWN
+            else:                                     # neither service knows this address
+                return None, None, INVALID_ADDRESS
+        lat, lon, city, is_street = found
+        if city and city.strip().lower() != "seattle":
+            return None, None, OUTSIDE_SEATTLE.format(city=city.strip().title())
         lat_min, lat_max, lon_min, lon_max = self.bounds
-        inside_box = lat_min <= found.latitude <= lat_max and lon_min <= found.longitude <= lon_max
-        if city != "Seattle" or not inside_box or "road" not in parts:   # "road" = a street, not just "Seattle"
+        inside_box = lat_min <= lat <= lat_max and lon_min <= lon <= lon_max
+        if not city or not inside_box or not is_street:   # is_street: a street address, not just "Seattle"
             return None, None, INVALID_ADDRESS
-        return float(found.latitude), float(found.longitude), None
+        return lat, lon, None
 
     @property
     def property_types(self):
