@@ -325,8 +325,8 @@ with tab_method:
         "inside it.\n"
         "- **New hosts:** a second model uses only what a never-rented host knows (38 inputs). It is picked "
         "automatically when there are no reviews and no bookings.\n"
-        + ("- **Summer:** regular range × the June/September ratio of the same listings, by room type ("
-                   "(" + ", ".join(f"{k} ×{v:.2f}" for k, v in advisor.use_real_ratio.items()
+                + ("- **Summer:** regular range × the June/September ratio of the same listings, by room type ("
+                   + ", ".join(f"{k} ×{v:.2f}" for k, v in advisor.use_real_ratio.items()
                         if k != "Shared room") + ").\n"
            if advisor.summer_method == "rule" else
            "- **Summer:** the model with the season set to June (ratio by room type only where the model disagrees "
